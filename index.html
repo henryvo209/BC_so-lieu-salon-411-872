@@ -276,6 +276,22 @@
     </div>
   </section>
 
+  <!-- ===== 4b. Theo tuần từng bạn ===== -->
+  <section class="sec">
+    <div class="sec-h"><h2>📆 Theo tuần từng bạn</h2></div>
+    <p class="sub" id="subTuan"></p>
+    <div class="tabs" id="fBp2">
+      <button data-v="stl">✂️ Stylist</button>
+      <button data-v="skn">💆 Skinner</button>
+      <button data-v="sup">🤝 Sup</button>
+    </div>
+    <div class="card">
+      <div class="dsum" id="tuanSum"></div>
+      <ol class="rank" id="tuanList"></ol>
+      <p class="note">Doanh thu = dịch vụ + mỹ phẩm. Tuần này tính từ thứ Hai đến ngày có số mới nhất, so với đúng các thứ đó của tuần trước. Lũy kế = từ ngày 1 của tháng.</p>
+    </div>
+  </section>
+
   <!-- ===== 5. Hẹn lịch theo kỳ ===== -->
   <section class="sec">
     <div class="sec-h"><h2>📅 Hẹn lịch khách sau cắt</h2></div>
@@ -571,6 +587,50 @@
       "Vạch đứng = 100% mục tiêu. Vượt ≥100% · Sát 80–99% · Cần tăng tốc <80%. Bảng luôn tính từ ngày 1 đến ngày \"đến\" của bộ lọc.";
   }
 
+  // ===== 4b. Theo tuần từng bạn: tuần này so tuần trước =====
+  function renderTuanNv() {
+    const bp = st.bp, on = salonsOn(), isSup = bp === "sup";
+    const cong = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const thu = (new Date(last + "T00:00:00Z").getUTCDay() + 6) % 7;          // 0 = thứ Hai
+    const nayTu = cong(last, -thu), truocTu = cong(nayTu, -7), truocDen = cong(last, -7);
+    const gN = gom(nayTu, last), gT = gom(truocTu, truocDen), gM = gom(last.slice(0, 8) + "01", last);
+    const mapOf = g => Object.fromEntries(g.nv[bp].map(o => [o.s + "|" + o.ten, o]));
+    const T = mapOf(gT), M = mapOf(gM);
+    const rows = gN.nv[bp].filter(o => on.includes(o.s) && (o.kh > 0 || o.dv + o.mp > 0)).map(o => {
+      const k = o.s + "|" + o.ten, t = T[k], m = M[k];
+      return { ...o, a: o.dv + o.mp, b: t ? t.dv + t.mp : 0, khT: t ? t.kh : 0, lk: m ? m.dv + m.mp : 0 };
+    }).sort((x, y) => y.a - x.a);
+    const sum = k => rows.reduce((a, o) => a + o[k], 0);
+    const chenh = (a, b) => {
+      if (!b) return `<span class="v" style="color:var(--muted)">–</span>`;
+      const d = (a - b) / b * 100;
+      if (Math.abs(d) < 1) return `<span class="v" style="color:var(--muted)">= ngang</span>`;
+      return `<span class="v" style="color:${d > 0 ? "var(--good)" : "var(--serious)"}">${d > 0 ? "▲" : "▼"} ${Math.round(Math.abs(d))}%</span>`;
+    };
+    document.querySelectorAll("#fBp2 button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === st.bp));
+    document.getElementById("subTuan").textContent =
+      `Tuần này ${dm(nayTu)} – ${dm(last)} (${gN.days.length} ngày) so tuần trước ${dm(truocTu)} – ${dm(truocDen)}`;
+    document.getElementById("tuanSum").innerHTML = rows.length ? `
+      <span>Tuần này: <b>${tr(sum("a"))}</b></span>
+      <span>Tuần trước: <b>${tr(sum("b"))}</b></span>
+      <span>Lũy kế tháng: <b>${tr(sum("lk"))}</b></span>
+      <span>Nhân sự: <b>${rows.length}</b></span>` : "";
+    document.getElementById("tuanList").innerHTML = rows.length ? rows.map((o, i) => `
+      <li><span class="no ${i < 3 ? "m" + (i + 1) : ""}">${i < 3 ? MEDAL[i] : i + 1}</span>${av(o.ten, o.s)}<div>
+        <div class="who"><span><span class="n">${o.ten}</span> ${salonTag(o.s)}</span>${chenh(o.a, o.b)}</div>
+        <div class="meta">
+          <span>Tuần này <b data-tip="${full(o.a)}">${tr(o.a)}</b></span>
+          <span>Tuần trước <b data-tip="${full(o.b)}">${tr(o.b)}</b></span>
+          <span>Lũy kế T${+last.slice(5, 7)} <b data-tip="${full(o.lk)}">${tr(o.lk)}</b></span>
+        </div>
+        <div class="meta">
+          <span>Khách <b>${o.kh}</b>${o.khT ? ` (trước ${o.khT})` : ""}</span>
+          <span>DT/khách <b>${tr(o.kh ? o.dv / o.kh : 0)}</b></span>
+          <span>${isSup ? "DV upsale" : "Upsale"} <b>${tr(o.ups)}</b></span>
+          <span>Ngày làm <b>${o.ngay}</b></span>
+        </div></div></li>`).join("") : `<li><span></span><span></span><div class="empty">Chưa có số liệu tuần này.</div></li>`;
+  }
+
   // ===== 5. Hẹn lịch theo kỳ =====
   function renderHen() {
     const on = salonsOn(), all = gomHen(st.from, st.to);
@@ -736,13 +796,14 @@
   function renderAll() {
     paint();
     const g = gom(st.from, st.to);
-    renderHero(); renderTuyenDuong(); renderKhenTop(); renderCanhBao(); renderTong(g); renderNv(g); renderHen(); renderBook(); renderDanhGia();
+    renderHero(); renderTuyenDuong(); renderKhenTop(); renderCanhBao(); renderTong(g); renderNv(g); renderTuanNv(); renderHen(); renderBook(); renderDanhGia();
   }
   const on = (id, fn) => document.getElementById(id).addEventListener("click", e => {
     const b = e.target.closest("button"); if (b) { fn(b.dataset.v); renderAll(); }
   });
   on("fSalon", v => { st.salon = v; try { localStorage.setItem("bsl_salon", v); } catch (_) {} });
   on("fBp", v => { st.bp = v; });
+  on("fBp2", v => { st.bp = v; });
   on("fQuick", v => setQuick(v));
   [$from, $to].forEach(el => el.addEventListener("change", () => {
     if (!$from.value || !$to.value) return;
